@@ -1,6 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'claude_client.dart';
+
+/// Formats a token count with thousands separators, e.g. 12345 -> "12,345".
+String formatTokens(int n) => n.toString().replaceAllMapped(
+  RegExp(r'\B(?=(\d{3})+(?!\d))'),
+  (_) => ',',
+);
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.client});
@@ -17,6 +25,50 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   bool _sending = false;
   String? _error;
+
+  // Live count of what the next send would cost in input tokens.
+  Timer? _countDebounce;
+  int _countRequest = 0;
+  int? _draftTokens;
+
+  @override
+  void initState() {
+    super.initState();
+    _input.addListener(_scheduleCount);
+  }
+
+  /// Counts the conversation plus the draft, 600 ms after typing stops.
+  void _scheduleCount() {
+    _countDebounce?.cancel();
+    final draft = _input.text.trim();
+    if (draft.isEmpty || _sending) {
+      _countRequest++; // Discard any count still in flight.
+      if (_draftTokens != null) setState(() => _draftTokens = null);
+      return;
+    }
+    _countDebounce = Timer(const Duration(milliseconds: 600), () async {
+      final request = ++_countRequest;
+      try {
+        final tokens = await widget.client.countTokens([
+          ..._messages,
+          ChatMessage(role: 'user', text: draft),
+        ]);
+        if (mounted && request == _countRequest) {
+          setState(() => _draftTokens = tokens);
+        }
+      } catch (_) {
+        // The count is only a hint; a failure shouldn't interrupt the chat.
+        if (mounted && request == _countRequest) {
+          setState(() => _draftTokens = null);
+        }
+      }
+    });
+  }
+
+  TokenUsage get _sessionUsage => _messages
+      .map((m) => m.usage)
+      .whereType<TokenUsage>()
+      .fold(const TokenUsage(), (a, b) => a + b);
 
   Future<void> _send() async {
     final text = _input.text.trim();
@@ -36,7 +88,11 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _messages.add(reply));
 
     try {
-      await for (final chunk in widget.client.streamReply(history)) {
+      final stream = widget.client.streamReply(
+        history,
+        onUsage: (usage) => setState(() => reply.usage = usage),
+      );
+      await for (final chunk in stream) {
         setState(() => reply.text += chunk);
         _scrollToEnd();
       }
@@ -50,6 +106,8 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     } finally {
       setState(() => _sending = false);
+      // Recount any draft typed (or restored after an error) meanwhile.
+      _scheduleCount();
     }
   }
 
@@ -67,10 +125,12 @@ class _ChatScreenState extends State<ChatScreen> {
       _messages.clear();
       _error = null;
     });
+    _scheduleCount();
   }
 
   @override
   void dispose() {
+    _countDebounce?.cancel();
     _input.dispose();
     _scroll.dispose();
     widget.client.close();
@@ -136,6 +196,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   style: TextStyle(color: scheme.onErrorContainer),
                 ),
               ),
+            _TokenBar(draftTokens: _draftTokens, session: _sessionUsage),
             _InputBar(controller: _input, sending: _sending, onSend: _send),
           ],
         ),
@@ -175,8 +236,69 @@ class _MessageBubble extends StatelessWidget {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : SelectableText(message.text),
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SelectableText(message.text),
+                    if (message.usage case final usage?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          '${formatTokens(usage.inputTokens)} in · '
+                          '${formatTokens(usage.outputTokens)} out',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                  ],
+                ),
         ),
+      ),
+    );
+  }
+}
+
+/// One line above the input: the next send's input cost and the session total.
+class _TokenBar extends StatelessWidget {
+  const _TokenBar({required this.draftTokens, required this.session});
+
+  final int? draftTokens;
+  final TokenUsage session;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final hasSession = session.inputTokens > 0 || session.outputTokens > 0;
+    if (draftTokens == null && !hasSession) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              draftTokens == null
+                  ? ''
+                  : 'Next send: ${formatTokens(draftTokens!)} input tokens',
+              style: style,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              hasSession
+                  ? 'Conversation: ${formatTokens(session.inputTokens)} in · '
+                        '${formatTokens(session.outputTokens)} out'
+                  : '',
+              style: style,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+            ),
+          ),
+        ],
       ),
     );
   }
