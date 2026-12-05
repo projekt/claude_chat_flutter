@@ -13,17 +13,15 @@ You need Flutter (stable) and an Anthropic API key from
 [console.anthropic.com](https://console.anthropic.com/).
 
 ```bash
+cp secrets.example.json secrets.json   # then put your key into secrets.json
 flutter pub get
-flutter run -d macos --dart-define=ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY
+flutter run -d macos --dart-define-from-file=secrets.json
 ```
 
-Optional: choose a different model (default `claude-opus-5-5`):
+`secrets.json` is in `.gitignore`, so the key never ends up in git.
 
-```bash
-flutter run -d macos \
-  --dart-define=ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY \
-  --dart-define=CLAUDE_MODEL=claude-haiku-5-5
-```
+Optional: choose a different model (default `claude-opus-5-5`) by adding
+`"CLAUDE_MODEL": "claude-haiku-5-5"` to `secrets.json`.
 
 ## How it works
 

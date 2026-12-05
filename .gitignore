@@ -56,3 +56,6 @@ app.*.map.json
 # never commit secrets
 .env
 *.key
+
+# local API key file (see secrets.example.json)
+secrets.json

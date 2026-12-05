@@ -4,7 +4,7 @@ import 'chat_screen.dart';
 import 'claude_client.dart';
 
 // Passed at run time, never committed:
-//   flutter run --dart-define=ANTHROPIC_API_KEY=sk-ant-...
+//   flutter run --dart-define-from-file=secrets.json
 const _apiKey = String.fromEnvironment('ANTHROPIC_API_KEY');
 const _model = String.fromEnvironment(
   'CLAUDE_MODEL',
@@ -52,7 +52,7 @@ class _MissingKeyScreen extends StatelessWidget {
           padding: EdgeInsets.all(24),
           child: Text(
             'No API key.\n\nRun the app with:\n'
-            'flutter run --dart-define=ANTHROPIC_API_KEY=your-key',
+            'flutter run --dart-define-from-file=secrets.json',
             textAlign: TextAlign.center,
           ),
         ),
