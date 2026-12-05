@@ -98,18 +98,24 @@ class _ChatScreenState extends State<ChatScreen> {
             Expanded(
               child: _messages.isEmpty
                   ? Center(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.auto_awesome, color: scheme.primary),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Ask Claude anything. Replies stream in as they are '
-                            'written, and the whole conversation is sent with '
-                            'every message.',
-                            style: TextStyle(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.auto_awesome, color: scheme.primary),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Ask Claude anything. Replies stream in as '
+                                'they are written, and the whole conversation '
+                                'is sent with every message.',
+                                style:
+                                    TextStyle(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     )
                   : ListView.builder(
